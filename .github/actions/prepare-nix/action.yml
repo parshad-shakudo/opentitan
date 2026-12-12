@@ -22,12 +22,22 @@ inputs:
 runs:
   using: composite
   steps:
+    # Upstream Nix, at the version this release of the action bundles: 2.36.0
+    # for v32.1.0. It only changes when the action is bumped, and the action
+    # checks the installer's SHA-256 before running it.
+    #
+    # Not DeterminateSystems/nix-installer-action: since v3 its installer always
+    # installs Determinate Nix from a moving `stable` channel, and Determinate
+    # Nix 3.25.0 added a column to the store database's ValidPaths table that
+    # cache-nix-action's merge script doesn't handle, so every cache restore
+    # failed. cache-nix-action is written and tested against upstream Nix.
     - name: Install Nix
-      uses: DeterminateSystems/nix-installer-action@v16
+      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
       with:
         # `accept-flake-config` lets the flake's own nixConfig (the lowRISC
         # substituter + key, declared in flake.nix) apply without prompting.
-        extra-conf: |
+        # The action enables the nix-command and flakes features itself.
+        extra_nix_config: |
           accept-flake-config = true
           extra-substituters = https://nix-cache.lowrisc.org/public/
           extra-trusted-public-keys = nix-cache.lowrisc.org-public-1:O6JLD0yXzaJDPiQW1meVu32JIDViuaPtGDfjlOopU7o=
@@ -37,11 +47,30 @@ runs:
           http-connections = 50
           max-substitution-jobs = 32
 
+    # The cache holds a copy of the store database as well as the store paths,
+    # and cache-nix-action merges that copy into the database the fresh install
+    # created. The merge can fail if the two Nix versions use different
+    # database schemas, so the cache key includes the version.
+    - name: Get the Nix version
+      id: nix-version
+      shell: bash
+      run: |
+        # e.g. "nix (Nix) 2.36.0" -> "nix-Nix-2.36.0"
+        version="$(nix --version | head -n1 | tr -cs 'A-Za-z0-9.' '-' | sed 's/-*$//')"
+        echo "Nix version for the store cache key: $version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
     # The devShell closure only changes when flake.lock or flake.nix does, so
     # keep it in the Actions cache instead of re-fetching it in every job that
     # uses the shell: the lint categories and the jobs that need Verilator.
     # The cache key still says "lint" because that is what first used it;
     # renaming it would throw the cache away for one run.
+    #
+    # The restore prefix includes the Nix version too: falling back to a store
+    # saved by a different Nix would reach the same database merge and fail in
+    # the same way. When the version changes, jobs find nothing to restore and
+    # fetch the closure from the substituters until the nix-cache workflow
+    # saves an entry for the new version.
     #
     # Only master writes to the cache. GitHub scopes an entry created on a branch
     # to that branch, so one written by a PR is invisible to every other PR,
@@ -54,8 +83,8 @@ runs:
     - name: Restore the Nix store
       uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
       with:
-        primary-key: nix-lint-${{ runner.os }}-${{ hashFiles('flake.lock', 'flake.nix') }}
-        restore-prefixes-first-match: nix-lint-${{ runner.os }}-
+        primary-key: nix-lint-${{ runner.os }}-${{ steps.nix-version.outputs.version }}-${{ hashFiles('flake.lock', 'flake.nix') }}
+        restore-prefixes-first-match: nix-lint-${{ runner.os }}-${{ steps.nix-version.outputs.version }}-
         save: ${{ inputs.save-store == 'true' && github.ref == 'refs/heads/master' }}
 
     # Build the lint environment here. If we don't, the first `nix run .#lint`

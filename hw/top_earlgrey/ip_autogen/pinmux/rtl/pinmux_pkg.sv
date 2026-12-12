@@ -611,6 +611,80 @@ package pinmux_pkg;
     pad_attr_t'{default: '0}  // 0: usbdev_usb_dp
   };
 
+  // Legal WKUP_DETECTOR_PADSEL values for the MIO pads (WKUP_DETECTOR.MIODIO = 0). LSB corresponds
+  // to lowest index. Includes static options.
+  parameter logic [NMioPads+2-1:0] MioWkupPadselLegal = {
+    1'b0, // 62: IOR13
+    1'b0, // 61: IOR12
+    1'b1, // 60: IOR11
+    1'b0, // 59: IOR10
+    1'b0, // 58: IOR9
+    1'b0, // 57: IOR8
+    1'b0, // 56: IOR7
+    1'b0, // 55: IOR6
+    1'b0, // 54: IOR5
+    1'b0, // 53: IOR4
+    1'b0, // 52: IOR3
+    1'b1, // 51: IOR2
+    1'b0, // 50: IOR1
+    1'b1, // 49: IOR0
+    1'b1, // 48: IOC12
+    1'b0, // 47: IOC11
+    1'b0, // 46: IOC10
+    1'b0, // 45: IOC9
+    1'b0, // 44: IOC8
+    1'b1, // 43: IOC7
+    1'b0, // 42: IOC6
+    1'b0, // 41: IOC5
+    1'b0, // 40: IOC4
+    1'b1, // 39: IOC3
+    1'b0, // 38: IOC2
+    1'b0, // 37: IOC1
+    1'b0, // 36: IOC0
+    1'b0, // 35: IOB12
+    1'b0, // 34: IOB11
+    1'b0, // 33: IOB10
+    1'b0, // 32: IOB9
+    1'b0, // 31: IOB8
+    1'b0, // 30: IOB7
+    1'b1, // 29: IOB6
+    1'b0, // 28: IOB5
+    1'b0, // 27: IOB4
+    1'b0, // 26: IOB3
+    1'b0, // 25: IOB2
+    1'b0, // 24: IOB1
+    1'b0, // 23: IOB0
+    1'b1, // 22: IOA8
+    1'b1, // 21: IOA7
+    1'b0, // 20: IOA6
+    1'b0, // 19: IOA5
+    1'b0, // 18: IOA4
+    1'b1, // 17: IOA3
+    1'b1, // 16: IOA2
+    1'b0, // 15: IOA1
+    1'b1, // 14: IOA0
+    1'b1, // 13: SPI_DEV_CS_L
+    1'b0, // 12: SPI_DEV_CLK
+    1'b0, // 11: SPI_DEV_D3
+    1'b0, // 10: SPI_DEV_D2
+    1'b0, //  9: SPI_DEV_D1
+    1'b0, //  8: SPI_DEV_D0
+    1'b0, //  7: SPI_HOST_CS_L
+    1'b0, //  6: SPI_HOST_CLK
+    1'b0, //  5: SPI_HOST_D3
+    1'b0, //  4: SPI_HOST_D2
+    1'b0, //  3: SPI_HOST_D1
+    1'b0, //  2: SPI_HOST_D0
+    2'b11  // 1..0: static options
+  };
+
+  // Legal WKUP_DETECTOR_PADSEL values for the DIOs (WKUP_DETECTOR.MIODIO = 1). LSB corresponds to
+  // lowest index.
+  parameter logic [NDioPads-1:0] DioWkupPadselLegal = {
+    1'b1, // 1: usbdev_usb_dn
+    1'b1  // 0: usbdev_usb_dp
+  };
+
   // Wakeup Detector Modes
   typedef enum logic [2:0] {
     Posedge   = 3'b000,
@@ -641,6 +715,12 @@ package pinmux_pkg;
   } p2s_t;
 
   typedef struct packed {
+    // Boundary scan bypass
+    logic      [NumIOs-1:0] bs_bypass_en;
+    logic      [NumIOs-1:0] bs_bypass_out;
+    logic      [NumIOs-1:0] bs_bypass_oe;
+    pad_attr_t [NumIOs-1:0] bs_bypass_attr;
+
     logic [NMioPeriphOut-1:0] periph_data;
     logic [NMioPeriphOut-1:0] periph_oe;
     logic [NMioPads-1:0] pad_data;

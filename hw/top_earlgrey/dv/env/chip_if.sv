@@ -82,6 +82,7 @@ interface chip_if;
 `define SPI_HOST_HIER(i)    `PD_MAIN_HIER.u_spi_host``i
 `define SRAM_CTRL_MAIN_HIER `PD_MAIN_HIER.u_sram_ctrl_main
 `define SRAM_CTRL_RET_HIER  `PD_AON_HIER.u_sram_ctrl_ret
+`define SRAM_CTRL_SEC_HIER  `PD_MAIN_HIER.u_sram_ctrl_sec
 `define SYSRST_CTRL_HIER    `PD_AON_HIER.u_sysrst_ctrl
 `define UART_HIER(i)        `PD_MAIN_HIER.u_uart``i
 `define USBDEV_HIER         `PD_MAIN_HIER.u_usbdev
@@ -520,9 +521,10 @@ interface chip_if;
   );
 
   // Functional (muxed) interface: Pin wake up signal.
-  // TODO: For these tests, use chip_pins_if instead, so that any pin can be configured to wakeup.
+  // It shares IOR11 with sysrst_ctrl_if (lid_open) and gpios_if.
+  // TODO: For these tests, use chip_pins_if instead, so that any wakeup pad can be configured.
   pins_if #(.Width(1), .PullStrength("Weak")) pinmux_wkup_if(
-    .pins(mios[top_earlgrey_pkg::MioPadIob7])
+    .pins(mios[top_earlgrey_pkg::MioPadIor11])
   );
 
   // Functional (muxed) interface: UARTs.
@@ -1285,9 +1287,9 @@ assign spi_host_1_state = {tb.dut.top_earlgrey.earlgrey_pd_main.u_spi_host1.u_sp
   `DV_CREATE_SIGNAL_PROBE_FUNCTION(signal_probe_hmac_fsm_state,
       hmac_fsm_state, 3)
 
-  // Signal probe function for `st` of KMAC_CORE
+  // Signal probe function for `st` of SHA3 in KMAC
   wire [5:0] kmac_fsm_state;
-  assign kmac_fsm_state = `KMAC_HIER.gen_kmac_core.u_kmac_core.u_state_regs.state_o;
+  assign kmac_fsm_state = `KMAC_HIER.u_sha3.u_state_regs.state_o;
   `DV_CREATE_SIGNAL_PROBE_FUNCTION(signal_probe_kmac_fsm_state,
       kmac_fsm_state, 6)
 
@@ -1296,6 +1298,12 @@ assign spi_host_1_state = {tb.dut.top_earlgrey.earlgrey_pd_main.u_spi_host1.u_sp
   assign otbn_fsm_state = `OTBN_HIER.u_otbn_core.u_otbn_start_stop_control.u_state_regs.state_o;
   `DV_CREATE_SIGNAL_PROBE_FUNCTION(signal_probe_otbn_fsm_state,
       otbn_fsm_state, 7)
+
+  // Signal probe function for the pending memory initialization (`init_q`) of SRAM_CTRL_SEC
+  wire sram_ctrl_sec_init;
+  assign sram_ctrl_sec_init = `SRAM_CTRL_SEC_HIER.init_q;
+  `DV_CREATE_SIGNAL_PROBE_FUNCTION(signal_probe_sram_ctrl_sec_init,
+      sram_ctrl_sec_init, 1)
 
   // Signal probe function for `state_q` of EDN_0_MAIN_SM
   wire [8:0] edn_0_fsm_state;
@@ -1365,6 +1373,7 @@ assign spi_host_1_state = {tb.dut.top_earlgrey.earlgrey_pd_main.u_spi_host1.u_sp
 `undef SPI_HOST_HIER
 `undef SRAM_CTRL_MAIN_HIER
 `undef SRAM_CTRL_RET_HIER
+`undef SRAM_CTRL_SEC_HIER
 `undef SYSRST_CTRL_HIER
 `undef UART_HIER
 `undef USBDEV_HIER

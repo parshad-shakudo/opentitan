@@ -74,9 +74,11 @@ package pinmux_pkg;
 
 <%
   check_params(n_mio_pads, n_dio_pads, n_mio_periph_in, n_mio_periph_out, mio_periph_ins,
-               mio_periph_outs, mio_pad_attr_resvals, dio_pad_attr_resvals, dio_partitions)
-  # The pad attrs list has one entry per MIO pad, take the pad names from there.
+               mio_periph_outs, mio_pad_attr_resvals, dio_pad_attr_resvals, dio_partitions,
+               mio_pad_wakeup, dio_pad_wakeup)
+  # The pad attrs lists have one entry per pad, take the pad names from there.
   mio_pad_names = [name for name, _ in mio_pad_attr_resvals]
+  dio_pad_names = [name for name, _ in dio_pad_attr_resvals]
   insel_w = n_mio_pads + INSEL_NUM_CONST
   outsel_w = n_mio_periph_out + OUTSEL_NUM_CONST
 %>\
@@ -153,6 +155,24 @@ package pinmux_pkg;
 % endfor
   };
 
+  // Legal WKUP_DETECTOR_PADSEL values for the MIO pads (WKUP_DETECTOR.MIODIO = 0). LSB corresponds
+  // to lowest index. Includes static options.
+  parameter logic [NMioPads+${INSEL_NUM_CONST}-1:0] MioWkupPadselLegal = {
+<% labels = gen_index_label(list(zip(mio_pad_names, mio_pad_wakeup)), INSEL_NUM_CONST) %>\
+% for label, wakeup in labels[::-1]:
+    1'b${int(wakeup)}, // ${label}
+% endfor
+    ${INSEL_NUM_CONST}'b${"1" * INSEL_NUM_CONST}  // ${INSEL_NUM_CONST - 1}..0: static options
+  };
+
+  // Legal WKUP_DETECTOR_PADSEL values for the DIOs (WKUP_DETECTOR.MIODIO = 1). LSB corresponds to
+  // lowest index.
+  parameter logic [NDioPads-1:0] DioWkupPadselLegal = {
+% for label, wakeup in gen_index_label(list(zip(dio_pad_names, dio_pad_wakeup)))[::-1]:
+    1'b${int(wakeup)}${f"  " if loop.last else f", "}${f"// {label}"}
+% endfor
+  };
+
   // Wakeup Detector Modes
   typedef enum logic [2:0] {
     Posedge   = 3'b000,
@@ -183,6 +203,14 @@ package pinmux_pkg;
   } p2s_t;
 
   typedef struct packed {
+    % if enable_boundary_scan_bypass:
+    // Boundary scan bypass
+    logic      [NumIOs-1:0] bs_bypass_en;
+    logic      [NumIOs-1:0] bs_bypass_out;
+    logic      [NumIOs-1:0] bs_bypass_oe;
+    pad_attr_t [NumIOs-1:0] bs_bypass_attr;
+
+    % endif
     logic [NMioPeriphOut-1:0] periph_data;
     logic [NMioPeriphOut-1:0] periph_oe;
     logic [NMioPads-1:0] pad_data;

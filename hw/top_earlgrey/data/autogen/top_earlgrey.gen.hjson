@@ -5877,6 +5877,7 @@
           name: TargetCfg
           desc: Target specific pinmux configuration.
           type: pinmux_pkg::target_cfg_t
+          partition: both
           default: pinmux_pkg::DefaultTargetCfg
           local: "false"
           expose: "true"
@@ -6347,6 +6348,25 @@
           index: -1
           external: true
           conn_type: false
+        }
+        {
+          name: lc_boundary_scan_en
+          desc:
+            '''
+            Life cycle qualifier of the boundary scan bypass enables.
+            Should be connected to the life cycle DFT enable.
+            '''
+          struct: lc_tx
+          package: lc_ctrl_pkg
+          type: uni
+          act: rcv
+          width: 1
+          default: lc_ctrl_pkg::Off
+          partition: secondary
+          inst_name: pinmux
+          domain: Main
+          top_signame: lc_ctrl_lc_dft_en
+          index: -1
         }
         {
           name: p2s
@@ -13670,6 +13690,7 @@
       lc_ctrl.lc_dft_en:
       [
         pinmux.lc_dft_en
+        pinmux.lc_boundary_scan_en
         ast.lc_dft_en
         pwrmgr.lc_dft_en
         rv_dm.lc_dft_en
@@ -16710,6 +16731,7 @@
         bank: VIOA
         connection: muxed
         desc: SPI device chip select
+        wakeup: true
         idx: 11
         port_type: inout
       }
@@ -16719,6 +16741,7 @@
         bank: VIOA
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 12
         port_type: inout
       }
@@ -16737,6 +16760,7 @@
         bank: VIOA
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         port_type: `INOUT_AI
         idx: 14
       }
@@ -16746,6 +16770,7 @@
         bank: VIOA
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         port_type: `INOUT_AO
         idx: 15
       }
@@ -16782,6 +16807,7 @@
         bank: VIOA
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 19
         port_type: inout
       }
@@ -16791,6 +16817,7 @@
         bank: VIOA
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 20
         port_type: inout
       }
@@ -16854,6 +16881,7 @@
         bank: VIOB
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 27
         port_type: inout
       }
@@ -16944,6 +16972,7 @@
         bank: VCC
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 37
         port_type: inout
       }
@@ -16980,6 +17009,7 @@
         bank: VCC
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 41
         port_type: inout
       }
@@ -17030,6 +17060,7 @@
         bank: VCC
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 46
         port_type: inout
       }
@@ -17039,6 +17070,7 @@
         bank: VCC
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 47
         port_type: inout
       }
@@ -17057,6 +17089,7 @@
         bank: VCC
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 49
         port_type: inout
       }
@@ -17146,6 +17179,7 @@
         bank: VCC
         connection: muxed
         desc: Muxed IO pad
+        wakeup: true
         idx: 58
         port_type: inout
       }
@@ -17179,6 +17213,7 @@
         connection: manual
         pads: []
         desc: ""
+        wakeup: true
         attr: BidirStd
       }
       {
@@ -17187,6 +17222,7 @@
         connection: manual
         pads: []
         desc: ""
+        wakeup: true
         attr: BidirStd
       }
       {
@@ -18686,6 +18722,7 @@
     enable_usb_wakeup: true
     enable_strap_sampling: true
     enable_rram_tap: true
+    enable_boundary_scan_bypass: true
     ios:
     [
       {
@@ -18697,6 +18734,7 @@
         attr: BidirStd
         connection: manual
         desc: ""
+        wakeup: true
         domain: Main
         glob_idx: 0
       }
@@ -18709,6 +18747,7 @@
         attr: BidirStd
         connection: manual
         desc: ""
+        wakeup: true
         domain: Main
         glob_idx: 1
       }
@@ -30257,6 +30296,25 @@
         index: -1
         external: true
         conn_type: false
+      }
+      {
+        name: lc_boundary_scan_en
+        desc:
+          '''
+          Life cycle qualifier of the boundary scan bypass enables.
+          Should be connected to the life cycle DFT enable.
+          '''
+        struct: lc_tx
+        package: lc_ctrl_pkg
+        type: uni
+        act: rcv
+        width: 1
+        default: lc_ctrl_pkg::Off
+        partition: secondary
+        inst_name: pinmux
+        domain: Main
+        top_signame: lc_ctrl_lc_dft_en
+        index: -1
       }
       {
         name: p2s

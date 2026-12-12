@@ -17,10 +17,24 @@ class kmac_common_vseq extends kmac_base_vseq;
     if (common_seq_type inside {"shadow_reg_errors", "shadow_reg_errors_with_csr_rw"}) begin
       csr_excl_item csr_excl = ral.get_excl_item();
 
+      // shadow_reg_wr() writes `entropy_seed` for the PRNG reseed, so keep it out of the parallel
+      // CSR accesses.
+      csr_excl.add_excl(ral.entropy_seed.get_full_name(), CsrExclAll, CsrRwTest);
+
       // When masking is enabled, shadow storage fatal error might cause req to drop without ack.
       if (cfg.disable_reqack_assertions_vif != null) cfg.disable_reqack_assertions_vif.drive(1);
       $assertoff(0, "tb.edn_if[0].ReqHighUntilAck_A");
       $assertoff(0, "tb.edn_if[0].AckAssertedOnlyWhenReqAsserted_A");
+    end
+
+    // The spec gives no latency for `entropy_cfg_regwen` to read 0 after a fatal error, so the
+    // parallel CSR accesses of tl_intg_err must not check it or the register it locks.
+    // check_tl_intg_error_response() checks both.
+    // TODO(#32988): drop the exclusions once these CSR checks can predict `entropy_cfg_regwen`.
+    if (common_seq_type == "tl_intg_err") begin
+      csr_excl_item csr_excl = ral.get_excl_item();
+      csr_excl.add_excl(ral.entropy_cfg_regwen.get_full_name(), CsrExclCheck, CsrRwTest);
+      csr_excl.add_excl(ral.entropy_cfg_shadowed.get_full_name(), CsrExclAll, CsrRwTest);
     end
   endtask
 
@@ -37,21 +51,58 @@ class kmac_common_vseq extends kmac_base_vseq;
     super.predict_shadow_reg_status(predict_update_err, predict_storage_err);
 
     if (predict_storage_err) begin
-      // For storage error, the kmac `cfg_regwen` register will be set to 0 internally to lock all
-      // cfg related CSRs. Because it is a `RO` register, the logic below manually locks the write
-      // access for its lockable register fields. (If the regwen is `W0C` access policy, the
-      // lockable fields will be updated automatically in `do_predict` function)
+      // A storage error is fatal, so `cfg_regwen` and `entropy_cfg_regwen` read 0. They are `RO`
+      // registers, so the write access of the registers they lock is locked here.
       ral.cfg_regwen.cfg_regwen.set_lockable_flds_access(.lock(1));
+      ral.entropy_cfg_regwen.entropy_cfg_regwen.set_lockable_flds_access(.lock(1));
     end
   endfunction
 
+  // With masking, the first clear of Entropy Boot Mode after reset starts a PRNG reseed, during
+  // which `entropy_cfg_regwen` reads 0 and `entropy_cfg_shadowed` ignores writes. If this write
+  // commits that clear, provide the seed in software mode and wait for the reseed to finish.
+  virtual task shadow_reg_wr(dv_base_reg    csr,
+                             uvm_reg_data_t wdata,
+                             bit            en_shadow_wr = 1,
+                             bit            predict = 1);
+    bit boot_mode = `gmv(ral.entropy_cfg_shadowed.entropy_boot_mode);
+
+    super.shadow_reg_wr(csr, wdata, en_shadow_wr, predict);
+    if (cfg.enable_masking && boot_mode && !`gmv(ral.entropy_cfg_shadowed.entropy_boot_mode)) begin
+      string alert_name = csr.get_update_err_alert_name();
+
+      // The wait can outlast an alert handshake, so check now that a write without an update error
+      // raised no alert.
+      if (!csr.get_shadow_update_err()) begin
+        `DV_CHECK_EQ(cfg.m_alert_agent_cfgs[alert_name].vif.get_alert(), 0,
+                     $sformatf("Unexpected alert: %s fired", alert_name))
+      end
+      if (`gmv(ral.entropy_cfg_shadowed.entropy_mode) == EntropyModeSw) begin
+        csr_spinwait(.ptr(ral.status.entropy_reseeding), .exp_data(1));
+        provide_sw_entropy();
+      end
+      csr_spinwait(.ptr(ral.status.entropy_ready), .exp_data(1));
+    end
+  endtask
+
   virtual task check_tl_intg_error_response();
-    // For tl integrity fatal error, the kmac `cfg_regwen` register will be set to 0 internally to
-    // lock all cfg related CSRs. Because it is a `RO` register, the logic below manually locks the
-    // write access for its lockable register fields. (If the regwen is `W0C` access policy, the
-    // lockable fields will be updated automatically in `do_predict` function)
+    // A TL integrity error is fatal, so `cfg_regwen` and `entropy_cfg_regwen` read 0. They are `RO`
+    // registers, so the write access of the registers they lock is locked here.
     ral.cfg_regwen.cfg_regwen.set_lockable_flds_access(.lock(1));
-    super.check_tl_intg_error_response();
+    ral.entropy_cfg_regwen.entropy_cfg_regwen.set_lockable_flds_access(.lock(1));
+    fork
+      super.check_tl_intg_error_response();
+      // The spec gives no latency for `entropy_cfg_regwen` to read 0, so it is not one of the
+      // `tl_intg_alert_fields` that are checked at once.
+      csr_spinwait(.ptr(ral.entropy_cfg_regwen), .exp_data(0));
+    join
+
+    if (common_seq_type == "tl_intg_err") begin
+      // Write the inverse of every field, Entropy Boot Mode included: the register must not change.
+      csr_wr(.ptr(ral.entropy_cfg_shadowed), .value(~`gmv(ral.entropy_cfg_shadowed)),
+             .en_shadow_wr(1), .predict(1));
+      csr_rd_check(.ptr(ral.entropy_cfg_shadowed), .compare_vs_ral(1));
+    end
   endtask
 
   virtual task check_sec_cm_fi_resp(sec_cm_base_if_proxy if_proxy);

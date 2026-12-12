@@ -18,7 +18,7 @@ ${"###"} MIO and DIO Signal Categories
 The `pinmux` supports two different IO signal categories:
 Muxed IO (MIO) signals that are routed through the `pinmux` matrix, and dedicated IO (DIO) signals that bypass the `pinmux` matrix.
 This distinction is useful for accommodating IO signals that are timing critical or that must have a fixed IO mapping for another reason.
-Note that although DIO signals are not routed through the `pinmux` matrix, they are still connected to the retention logic and the wakeup detectors (see next section below).
+Note that although DIO signals are not routed through the `pinmux` matrix, they are still connected to the retention logic and, if wakeup capable, to the wakeup detectors (see next section below).
 
 The number of available peripheral IOs, pads, and their assignment to the MIO / DIO categories is done at design time as part of the top-level configuration.
 This configurability is achieved by representing inputs / outputs as packed arrays, in combination with the SystemVerilog parameters `NPeriphIn`, `NPeriphOut`, `NMioPads` and `NDioPads`.
@@ -37,7 +37,7 @@ The retention logic allows SW to specify a certain behavior during sleep for eac
 Legal behaviors are tie low, tie high, high-Z, keeping the previous state, or driving the current value (useful for peripherals that are always on).
 
 The wakeup detectors can detect patterns such as rising / falling edges and pulses of a certain width up to 255 AON clock cycles.
-Each wakeup detector can listen on any one of the MIO / DIO signals that are routed through the `pinmux`, and if a pattern is detected, the power manager is informed of that event via a wakeup request.
+Each wakeup detector can listen on one of the MIO / DIO signals specified by the wakeup source IP-template parameters, and if a pattern is detected, the power manager is informed of that event via a wakeup request.
 
 If the primary partition resides in the always-on (AON) power domain, the `pinmux` does not lose configuration state when a sleep power cycle is performed.
 However, only the wakeup detector logic will be actively clocked during sleep in order to save power.
@@ -97,9 +97,21 @@ The sleep behavior of all outputs is activated in parallel via a trigger signal 
 Once activated, it is the task of SW to disable the sleep behavior for each individual pin when waking up from sleep.
 This ensures that the output values remain stable until the system and its peripherals have been re-initialized.
 
+% if enable_boundary_scan_bypass:
+${"##"} Boundary Scan Bypass
+
+After the retention logic and the JTAG muxing, the output, output enable and attributes of each MIO and DIO pad pass through a boundary scan bypass mux.
+The bypass values and one enable per pad come from the secondary partition, where DFT hooks up the tie-off cells.
+The per-pad enables allow keeping individual pads out of the boundary scan.
+In particular, the bypass must stay disabled on the JTAG IOs while the TAP controlling the boundary scan uses them, otherwise this TAP loses its own pins.
+Each enable is gated with `lc_boundary_scan_en`, which should be connected to the life cycle DFT enable, so the bypass can only be enabled in life cycle states with DFT enabled.
+While the secondary partition is powered down, the bypass enables must be isolated to 0 so the pad retention works as intended.
+
+% endif
 ${"##"} Wakeup Detectors
 
-The `pinmux` contains eight programmable wakeup detector modules that can listen on any of the MIO or DIO pins.
+The `pinmux` contains ${n_wkup_detect} programmable wakeup detector modules that can listen on the MIO or DIO signals which are defined to be wakeup capable by the IP-template parameters `mio_pad_wakeup` / `dio_pad_wakeup`.
+Selecting another signal via [`WKUP_DETECTOR_PADSEL_0`](registers.md#wkup_detector_padsel) ties the detector input to 0.
 Each detector contains a debounce filter and an 8bit counter running on the AON clock domain.
 The detectors can be programmed via the [`WKUP_DETECTOR_0`](registers.md#wkup_detector) and [`WKUP_DETECTOR_CNT_TH_0`](registers.md#wkup_detector_cnt_th) registers to detect the following patterns:
 

@@ -561,6 +561,24 @@ def _gen_pad_attr_resvals(
     return mio_attrs, dio_attrs
 
 
+def _gen_pad_wakeup(top: ConfigT) -> Tuple[List[bool], List[bool]]:
+    """Get the pads the wakeup detectors can sample as defined by the pinout of the top.
+
+    Returns a list of bools for the MIO pads and one for the DIOs, ordered by their
+    WKUP_DETECTOR_PADSEL index. The values are passed as defined in the hjson.
+
+    A special case are manual DIOs / manual pads. For manual pads no DIO index is allocated and
+    also it is unknown to which DIO they connect. So topgen allows to define wakeup on manual
+    signals instead (they get a DIO index).
+    """
+    mio_wakeup = [pad.get('wakeup', False)
+                  for pad in top['pinout']['pads'] if pad['connection'] == 'muxed']
+    # Take information from pad for direct pads and from IO (signal) for manual signals.
+    dio_wakeup = [pad.get('wakeup', False) if pad else io.get('wakeup', False)
+                  for io, pad in _get_dio_pads(top)]
+    return mio_wakeup, dio_wakeup
+
+
 def _get_pinmux_params(top: ConfigT) -> ParamsT:
     """Gets parameters for pinmux ipgen from top config."""
     # Generation without pinmux and pinout configuration is not supported.
@@ -620,6 +638,9 @@ def _get_pinmux_params(top: ConfigT) -> ParamsT:
     # Determine the partition of each DIO.
     dio_partitions = _gen_dio_partitions(top)
 
+    # Determine the pads the wakeup detectors can sample.
+    mio_pad_wakeup, dio_pad_wakeup = _gen_pad_wakeup(top)
+
     log.info("Generating pinmux with following info from hjson:")
     log.info("num_wkup_detect:  %d" % num_wkup_detect)
     log.info("wkup_cnt_width:   %d" % wkup_cnt_width)
@@ -645,11 +666,14 @@ def _get_pinmux_params(top: ConfigT) -> ParamsT:
         "n_dio_pads": n_dio_pads,
         "dio_pad_attr_resvals": dio_pad_attr_resvals,
         "dio_partitions": dio_partitions,
+        "mio_pad_wakeup": mio_pad_wakeup,
+        "dio_pad_wakeup": dio_pad_wakeup,
         "n_dio_periph_in": n_dio_periph_in,
         "n_dio_periph_out": n_dio_periph_out,
         "enable_usb_wakeup": pinmux['enable_usb_wakeup'],
         "enable_strap_sampling": pinmux['enable_strap_sampling'],
         "enable_rram_tap": pinmux.get('enable_rram_tap', False),
+        "enable_boundary_scan_bypass": pinmux.get('enable_boundary_scan_bypass', False),
     })
     return ipgen_params
 
